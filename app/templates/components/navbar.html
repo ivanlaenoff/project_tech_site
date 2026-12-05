@@ -1,0 +1,49 @@
+<div class="nav" id="mainNav">
+    <a href="/" class="{% if active_path == '/' %}nav-active{% endif %}">Главная</a>
+
+    <div class="dropdown">
+        <a href="/about" class="{% if active_path.startswith('/about') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">О нас <span class="caret">▾</span></a>
+
+        <div class="dropdown-menu">
+            <a href="/about/history">История и традиции</a>
+            <a href="/about/leadership">Руководство</a>
+            <a href="/about/achievements">Достижения</a>
+            <a href="/documents">Документы</a>
+            <a href="/about/licenses">Лицензии</a>
+            <a href="/gallery">Жизнь техникума</a>
+        </div>
+    </div>
+
+    <div class="dropdown">
+        <a href="/admission" class="{% if active_path.startswith('/admission') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">Поступление <span class="caret">▾</span></a>
+
+        <div class="dropdown-menu">
+            <a href="/admission/conditions">Условия поступления</a>
+            <a href="/admission/documents">Документы</a>
+            <a href="/specialties">Специальности</a>
+            <a href="/apply">Подать заявку</a>
+            <a href="/admission/scores">Проходные баллы</a>
+        </div>
+    </div>
+
+    <div class="dropdown">
+        <a href="/students" class="{% if active_path.startswith('/students') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">Студентам <span class="caret">▾</span></a>
+
+        <div class="dropdown-menu">
+            <a href="/students/scholarships">Стипендии</a>
+            <a href="/students/dormitory">Общежитие</a>
+            <a href="/students/practice">Практика</a>
+            <a href="/students/library">Библиотека</a>
+            <a href="/students/activities">Внеучебная деятельность</a>
+        </div>
+    </div>
+
+    <a href="/contacts" class="{% if active_path == '/contacts' %}nav-active{% endif %}">Контакты</a>
+
+    <div class="nav-extra">
+        <a href="/apply" class="nav-apply">Подать заявку</a>
+    </div>
+</div>

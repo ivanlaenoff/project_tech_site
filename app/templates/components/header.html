@@ -1,0 +1,29 @@
+<script>
+    /* Применяем сохранённые настройки доступности до отрисовки контента */
+    (function () {
+        try {
+            var saved = JSON.parse(localStorage.getItem('ktto-a11y') || '{}');
+            var root = document.documentElement;
+            if (saved.fs) root.classList.add('a11y-' + saved.fs);
+            if (saved.contrast) root.classList.add('a11y-contrast');
+            if (saved.noimg) root.classList.add('a11y-noimg');
+            if (saved.spacing) root.classList.add('a11y-spacing');
+            if (saved.on) root.classList.add('a11y-on');
+        } catch (e) { }
+    })();
+</script>
+
+<header class="header">
+    <div class="logo">
+        <a href="/" aria-label="Кооперативный техникум — на главную">
+            <img src="/src/logoKTTO.png" alt="Логотип КТТО">
+        </a>
+    </div>
+
+    <button class="burger" id="burger" type="button" aria-label="Открыть меню"
+        aria-expanded="false" aria-controls="mainNav">
+        <span></span><span></span><span></span>
+    </button>
+
+    {% include "components/navbar.html" %}
+</header>

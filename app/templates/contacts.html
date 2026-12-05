@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>КТТО — Контакты</title>
+    <meta name="description"
+        content="Контакты Кооперативного техникума Тамбовского облпотребсоюза: адрес 392020, г. Тамбов, ул. Пролетарская, 252/2, телефоны приёмной комиссии и дирекции, режим работы, схема проезда и форма обратной связи.">
+    <link rel="stylesheet" href="/static/css/header.css">
+    <link rel="stylesheet" href="/static/css/main.css">
+    <link rel="stylesheet" href="/static/css/footer.css">
+    <link rel="stylesheet" href="/static/css/page.css">
+    <style>
+        /* ===== УНИКАЛЬНЫЕ СТИЛИ ТОЛЬКО ДЛЯ CONTACTS ===== */
+
+        /* --- быстрые действия в герое --- */
+        .contact-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 24px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .contact-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 10px 18px;
+            border-radius: 60px;
+            background: rgba(255, 255, 255, 0.38);
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            color: #0F1E2F;
+            font-weight: 700;
+            font-size: 0.9rem;
+            line-height: 1.35;
+            text-align: left;
+            backdrop-filter: blur(10px) saturate(160%);
+            -webkit-backdrop-filter: blur(10px) saturate(160%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+            transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease,
+                transform 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .contact-chip:hover {
+            background: #2D9CDB;
+            border-color: #2D9CDB;
+            color: #FFFFFF;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 22px rgba(45, 156, 219, 0.28);
+        }
+
+        .contact-chip:focus-visible {
+            outline: 3px solid rgba(45, 156, 219, 0.5);
+            outline-offset: 2px;
+        }
+
+        .contact-chip-icon {
+            font-size: 1rem;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        /* --- карточки контактов --- */
+        .contact-card {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .contact-card-phone {
+            display: inline-block;
+            align-self: flex-start;
+            font-size: 1.12rem;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            color: #2D9CDB;
+            line-height: 1.3;
+            margin-bottom: 6px;
+            white-space: nowrap;
+            transition: color 0.2s ease;
+        }
+
+        .contact-card-phone:hover {
+            color: #0F1E2F;
+            text-decoration: underline;
+        }
+
+        .contact-card-address {
+            display: block;
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: #0F1E2F;
+            line-height: 1.45;
+            white-space: normal;
+            margin-bottom: 6px;
+        }
+
+        .contact-card-address:hover {
+            color: #0F1E2F;
+            text-decoration: none;
+        }
+
+        .contact-card-meta {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: rgba(15, 30, 47, 0.6);
+            line-height: 1.45;
+            margin-bottom: 10px;
+        }
+
+        .contact-card .p-card-desc {
+            margin-top: auto;
+        }
+
+        /* --- таблица отделов --- */
+        .p-table a {
+            color: #2D9CDB;
+            font-weight: 700;
+            white-space: nowrap;
+            transition: color 0.2s ease;
+        }
+
+        .p-table a:hover {
+            color: #0F1E2F;
+            text-decoration: underline;
+        }
+
+        .dept-person {
+            display: block;
+            margin-top: 2px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: rgba(15, 30, 47, 0.55);
+        }
+
+        .dept-note {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 500;
+            color: rgba(15, 30, 47, 0.5);
+        }
+
+        .p-note a {
+            color: #2D9CDB;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .p-note a:hover {
+            color: #0F1E2F;
+            text-decoration: underline;
+        }
+
+        /* --- как нас найти --- */
+        .find-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+            gap: 28px;
+            align-items: stretch;
+        }
+
+        .find-info {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .find-map {
+            border-radius: 36px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 12px 34px rgba(15, 30, 47, 0.08),
+                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            min-height: 380px;
+        }
+
+        .find-map iframe {
+            display: block;
+            width: 100%;
+            height: 100%;
+            min-height: 380px;
+            border: 0;
+        }
+
+        .route-list {
+            list-style: none;
+            margin: 4px 0 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .route-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            padding: 14px 18px;
+            background: rgba(255, 255, 255, 0.24);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 24px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            transition: background 0.25s ease, transform 0.25s ease;
+        }
+
+        .route-item:hover {
+            background: rgba(255, 255, 255, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .route-icon {
+            font-size: 1.25rem;
+            line-height: 1.2;
+            flex-shrink: 0;
+        }
+
+        .route-item strong {
+            display: block;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #0F1E2F;
+            line-height: 1.4;
+        }
+
+        .route-item span {
+            display: block;
+            font-size: 0.86rem;
+            color: #1A2F44;
+            opacity: 0.8;
+            line-height: 1.45;
+        }
+
+        /* --- форма обратной связи --- */
+        .contact-success {
+            margin-bottom: 22px;
+        }
+
+        .cf-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px 20px;
+        }
+
+        .cf-field {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .cf-field-full {
+            grid-column: 1 / -1;
+        }
+
+        .cf-field label {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #0F1E2F;
+            letter-spacing: 0.1px;
+        }
+
+        .cf-field input,
+        .cf-field select,
+        .cf-field textarea {
+            width: 100%;
+            padding: 13px 16px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            background: rgba(255, 255, 255, 0.42);
+            color: #0F1E2F;
+            font-family: inherit;
+            font-size: 0.95rem;
+            line-height: 1.45;
+            outline: none;
+            backdrop-filter: blur(8px) saturate(160%);
+            -webkit-backdrop-filter: blur(8px) saturate(160%);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+        }
+
+        .cf-field input::placeholder,
+        .cf-field textarea::placeholder {
+            color: rgba(15, 30, 47, 0.45);
+        }
+
+        .cf-field input:focus,
+        .cf-field select:focus,
+        .cf-field textarea:focus {
+            border-color: #2D9CDB;
+            background: rgba(255, 255, 255, 0.62);
+            box-shadow: 0 0 0 3px rgba(45, 156, 219, 0.16);
+        }
+
+        .cf-field select {
+            cursor: pointer;
+        }
+
+        .cf-field textarea {
+            min-height: 132px;
+            resize: vertical;
+        }
+
+        .cf-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin-top: 22px;
+        }
+
+        .cf-submit {
+            padding: 14px 36px;
+        }
+
+        .cf-hint {
+            font-size: 0.8rem;
+            line-height: 1.5;
+            color: rgba(15, 30, 47, 0.6);
+            max-width: 44ch;
+        }
+
+        /* ===== АДАПТИВ ===== */
+        @media (max-width: 1024px) {
+            .find-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .find-map {
+                min-height: 330px;
+            }
+
+            .find-map iframe {
+                min-height: 330px;
+            }
+
+            .contact-card-meta {
+                font-size: 0.78rem;
+            }
+        }
+
+        @media (max-width: 680px) {
+            .contact-chips {
+                margin-top: 18px;
+                gap: 8px;
+            }
+
+            .contact-chip {
+                padding: 9px 14px;
+                font-size: 0.85rem;
+            }
+
+            .cf-grid {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+
+            .cf-field-full {
+                grid-column: auto;
+            }
+
+            .cf-actions {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 14px;
+            }
+
+            .cf-submit {
+                width: 100%;
+            }
+
+            .find-map {
+                min-height: 280px;
+                border-radius: 28px;
+            }
+
+            .find-map iframe {
+                min-height: 280px;
+            }
+
+            .route-item {
+                padding: 12px 14px;
+                gap: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrapper">
+        {% include "components/header.html" %}
+
+        <nav class="crumbs" aria-label="Хлебные крошки">
+            <a href="/">Главная</a>
+            <span>/</span>
+            <span class="crumbs-current">Контакты</span>
+        </nav>
+
+        <section class="p-hero" aria-labelledby="contacts-title">
+            <div class="p-hero-main">
+                <div class="p-badge">Кооперативный техникум · Тамбов</div>
+                <h1 id="contacts-title">Контакты</h1>
+                <p class="p-lead">
+                    Приёмная комиссия техникума: 8(4752) 53-65-60. Позвоните, напишите на почту
+                    или загляните к нам — приёмная комиссия работает Пн–Сб с 8:00 до 16:30.
+                </p>
+                <div class="contact-chips">
+                    <a class="contact-chip" href="tel:+74752536560">
+                        <span class="contact-chip-icon" aria-hidden="true">📞</span>
+                        8(4752) 53-65-60
+                    </a>
+                    <a class="contact-chip" href="mailto:tkt33@inbox.ru">
+                        <span class="contact-chip-icon" aria-hidden="true">✉️</span>
+                        Написать на email
+                    </a>
+                    <a class="contact-chip" href="https://vk.com/cooptech68" target="_blank" rel="noopener">
+                        <span class="contact-chip-icon" aria-hidden="true">💬</span>
+                        Написать в VK
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <div class="p-cards">
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">📍</div>
+                <h3>Адрес и режим работы</h3>
+                <div class="contact-card-address">392020, г. Тамбов,<br>ул. Пролетарская, д. 252/2</div>
+                <div class="contact-card-meta">Пн–Сб 8:00–16:30</div>
+                <p class="p-card-desc">
+                    Главный корпус техникума. Ближайшая остановка — «Комсомольская площадь»,
+                    автобусы № 1, 9, 10, 18, 22, 50, 52, 55, 119, 144, 146, 151.
+                </p>
+            </article>
+
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">🎓</div>
+                <h3>Приёмная комиссия</h3>
+                <a class="contact-card-phone" href="tel:+74752536560">8(4752) 53-65-60</a>
+                <div class="contact-card-meta">Пн–Сб 8:00–16:30</div>
+                <p class="p-card-desc">
+                    Приём документов, консультации абитуриентов и родителей, информация о
+                    специальностях, условиях поступления и проходных баллах.
+                </p>
+            </article>
+
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">👤</div>
+                <h3>Директор</h3>
+                <a class="contact-card-phone" href="tel:+74752535370">8(4752) 53-53-70</a>
+                <div class="contact-card-meta">Земской Николай Александрович</div>
+                <p class="p-card-desc">
+                    Общие вопросы работы техникума, официальные обращения и личный приём
+                    по предварительной записи.
+                </p>
+            </article>
+
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">📚</div>
+                <h3>Зам. директора по УВР</h3>
+                <a class="contact-card-phone" href="tel:+74752536654">8(4752) 53-66-54</a>
+                <div class="contact-card-meta">Астраханцева Марина Владимировна, к.фил.н.</div>
+                <p class="p-card-desc">
+                    Учебно-воспитательная работа, вопросы студентов и родителей по организации
+                    обучения и внеучебной деятельности.
+                </p>
+            </article>
+
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">💼</div>
+                <h3>Бухгалтерия</h3>
+                <a class="contact-card-phone" href="tel:+747525451261">8(4752) 45-12-61</a>
+                <div class="contact-card-meta">Пенясова Татьяна Васильевна · заместитель директора, главный бухгалтер</div>
+                <p class="p-card-desc">
+                    Оплата обучения, договоры, стипендии и другие финансовые вопросы
+                    студентов и слушателей.
+                </p>
+            </article>
+
+            <article class="p-card contact-card">
+                <div class="p-card-icon" aria-hidden="true">🏠</div>
+                <h3>Общежитие</h3>
+                <a class="contact-card-phone" href="tel:+74752536560">8(4752) 53-65-60</a>
+                <div class="contact-card-meta">телефон уточняйте в приёмной комиссии</div>
+                <p class="p-card-desc">
+                    Заселение, проживание и бытовые вопросы. Телефон общежития уточняйте
+                    в приёмной комиссии по номеру 8(4752) 53-65-60.
+                </p>
+            </article>
+        </div>
+
+        <section class="p-panel" id="departments" aria-labelledby="departments-title">
+            <h2 class="p-panel-title" id="departments-title">Отделы и службы</h2>
+            <p class="p-text">
+                Телефоны подразделений техникума. Приём ведётся по предварительной записи —
+                позвоните, чтобы согласовать удобное время.
+            </p>
+            <div class="p-table-wrap">
+                <table class="p-table" aria-label="Телефоны и часы приёма отделов и служб">
+                    <thead>
+                        <tr>
+                            <th scope="col">Подразделение</th>
+                            <th scope="col">Телефон</th>
+                            <th scope="col">Кабинет</th>
+                            <th scope="col">Приём</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Директор<span class="dept-person">Земской Н. А.</span></td>
+                            <td><a href="tel:+74752535370">8(4752) 53-53-70</a></td>
+                            <td>—</td>
+                            <td>по предварительной записи</td>
+                        </tr>
+                        <tr>
+                            <td>Заместитель директора по УВР<span class="dept-person">Астраханцева М. В.</span></td>
+                            <td><a href="tel:+74752536654">8(4752) 53-66-54</a></td>
+                            <td>—</td>
+                            <td>Пн–Сб 8:00–16:30</td>
+                        </tr>
+                        <tr>
+                            <td>Заместитель директора, главный бухгалтер<span class="dept-person">Пенясова Т. В.</span></td>
+                            <td><a href="tel:+747525451261">8(4752) 45-12-61</a></td>
+                            <td>—</td>
+                            <td>Пн–Сб 8:00–16:30</td>
+                        </tr>
+                        <tr>
+                            <td>Приёмная комиссия</td>
+                            <td><a href="tel:+74752536560">8(4752) 53-65-60</a></td>
+                            <td>—</td>
+                            <td>Пн–Сб 8:00–16:30</td>
+                        </tr>
+                        <tr>
+                            <td>Библиотека</td>
+                            <td>
+                                <a href="tel:+74752536560">8(4752) 53-65-60</a>
+                                <span class="dept-note">через приёмную</span>
+                            </td>
+                            <td>—</td>
+                            <td>Пн–Сб 8:00–16:30</td>
+                        </tr>
+                        <tr>
+                            <td>Общежитие</td>
+                            <td>
+                                <a href="tel:+74752536560">8(4752) 53-65-60</a>
+                                <span class="dept-note">через приёмную</span>
+                            </td>
+                            <td>—</td>
+                            <td>Пн–Сб 8:00–16:30</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="p-note">
+                Если не удалось дозвониться в подразделение, наберите приёмную комиссию
+                <a href="tel:+74752536560">8(4752) 53-65-60</a> — вас соединят с нужным специалистом.
+            </p>
+        </section>
+
+        <section class="p-panel" id="how-to-find" aria-labelledby="find-title">
+            <h2 class="p-panel-title" id="find-title">Как нас найти</h2>
+            <div class="find-grid">
+                <div class="find-info">
+                    <p class="p-text">
+                        Техникум расположен по адресу: 392020, г. Тамбов, ул. Пролетарская, д. 252/2.
+                        Ближайшая остановка — «Комсомольская площадь».
+                    </p>
+                    <ul class="route-list">
+                        <li class="route-item">
+                            <span class="route-icon" aria-hidden="true">🚌</span>
+                            <div>
+                                <strong>Автобусы № 1, 9, 10, 18, 22, 50, 52, 55, 119, 144, 146, 151</strong>
+                                <span>остановка «Комсомольская площадь»</span>
+                            </div>
+                        </li>
+                        <li class="route-item">
+                            <span class="route-icon" aria-hidden="true">🏫</span>
+                            <div>
+                                <strong>ул. Пролетарская, д. 252/2</strong>
+                                <span>главный корпус Кооперативного техникума</span>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+                <div class="find-map">
+                    <iframe
+                        src="https://api-maps.yandex.ru/services/constructor/1.0/js/?um=constructor%3A2af0320f3819a376aedf8a87d5941800f455184d4a3337ac3abb1f91bc39bf0f&amp;width=100%25&amp;height=420&amp;lang=ru_RU&amp;scroll=true"
+                        title="Кооперативный техникум на карте Тамбова — ул. Пролетарская, 252/2"
+                        loading="lazy" allowfullscreen></iframe>
+                </div>
+            </div>
+        </section>
+
+        <section class="p-panel" id="feedback" aria-labelledby="feedback-title">
+            <h2 class="p-panel-title" id="feedback-title">Обратная связь</h2>
+            <p class="p-text">
+                Задайте вопрос приёмной комиссии или администрации техникума. Укажите удобный
+                способ связи — мы ответим в течение одного рабочего дня.
+            </p>
+
+            {% if success %}
+            <div class="p-notice contact-success" role="status">
+                <div class="p-notice-icon" aria-hidden="true">✅</div>
+                <div>
+                    <h3>Обращение отправлено</h3>
+                    <p>Спасибо! Обращение отправлено. Мы ответим в течение одного рабочего дня.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            <form class="cf-form" method="post" action="/contacts">
+                <div class="cf-grid">
+                    <div class="cf-field">
+                        <label for="cf-name">Ваше имя</label>
+                        <input type="text" id="cf-name" name="name" placeholder="Иван Иванович"
+                            autocomplete="name" required>
+                    </div>
+                    <div class="cf-field">
+                        <label for="cf-contact">Контакт для ответа</label>
+                        <input type="text" id="cf-contact" name="contact" placeholder="телефон или email"
+                            autocomplete="tel" required>
+                    </div>
+                    <div class="cf-field cf-field-full">
+                        <label for="cf-topic">Тема обращения</label>
+                        <select id="cf-topic" name="topic">
+                            <option value="Приём на обучение">Приём на обучение</option>
+                            <option value="Учебный процесс">Учебный процесс</option>
+                            <option value="Общежитие">Общежитие</option>
+                            <option value="Другое">Другое</option>
+                        </select>
+                    </div>
+                    <div class="cf-field cf-field-full">
+                        <label for="cf-message">Сообщение</label>
+                        <textarea id="cf-message" name="message" placeholder="Кратко опишите ваш вопрос"
+                            required></textarea>
+                    </div>
+                </div>
+                <div class="cf-actions">
+                    <button type="submit" class="btn-primary cf-submit">Отправить обращение</button>
+                    <span class="cf-hint">
+                        Нажимая кнопку, вы соглашаетесь на обработку персональных данных.
+                    </span>
+                </div>
+            </form>
+        </section>
+
+        <nav class="p-related" aria-label="Полезные разделы">
+            <span class="p-related-label">Полезные разделы:</span>
+            <a href="/admission" class="p-related-link">Поступление</a>
+            <a href="/students" class="p-related-link">Студентам</a>
+            <a href="/info" class="p-related-link">Сведения об организации</a>
+            <a href="/apply" class="p-related-link">Подать заявку</a>
+        </nav>
+    </div>
+
+    {% include "components/footer.html" %}
+</body>
+
+</html>

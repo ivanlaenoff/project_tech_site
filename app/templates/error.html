@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>КТТО — {{ title }}</title>
+    <link rel="stylesheet" href="/static/css/header.css">
+    <link rel="stylesheet" href="/static/css/main.css">
+    <link rel="stylesheet" href="/static/css/page.css">
+    <link rel="stylesheet" href="/static/css/account.css">
+    <link rel="stylesheet" href="/static/css/footer.css">
+</head>
+
+<body>
+    <div class="wrapper">
+        {% include "components/header.html" %}
+
+        <section class="p-hero">
+            <div class="p-hero-main">
+                <div class="p-badge">Ошибка {{ code }}</div>
+                <h1>{{ title }}</h1>
+                <p class="p-lead">{{ message }}</p>
+                <div style="margin-top:22px; display:flex; gap:12px; flex-wrap:wrap;">
+                    <a href="/" class="btn-primary">На главную</a>
+                    <a href="/contacts" class="btn-secondary">Связаться с нами</a>
+                </div>
+            </div>
+        </section>
+
+        <div class="p-related">
+            <span class="p-related-label">Популярные разделы:</span>
+            <a href="/admission" class="p-related-link">Поступление</a>
+            <a href="/specialties" class="p-related-link">Специальности</a>
+            <a href="/documents" class="p-related-link">Документы</a>
+        </div>
+    </div>
+
+    {% include "components/footer.html" %}
+</body>
+
+</html>
