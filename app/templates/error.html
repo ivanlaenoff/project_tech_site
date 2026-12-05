@@ -23,10 +23,17 @@
                 <p class="p-lead">{{ message }}</p>
                 <div style="margin-top:22px; display:flex; gap:12px; flex-wrap:wrap;">
                     <a href="/" class="btn-primary">На главную</a>
-                    <a href="/login" class="btn-secondary">Войти в кабинет</a>
+                    <a href="/contacts" class="btn-secondary">Связаться с нами</a>
                 </div>
             </div>
         </section>
+
+        <div class="p-related">
+            <span class="p-related-label">Популярные разделы:</span>
+            <a href="/admission" class="p-related-link">Поступление</a>
+            <a href="/specialties" class="p-related-link">Специальности</a>
+            <a href="/documents" class="p-related-link">Документы</a>
+        </div>
     </div>
 
     {% include "components/footer.html" %}

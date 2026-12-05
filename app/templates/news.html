@@ -575,7 +575,7 @@
 
                 <!-- Слайдер -->
                 <div class="slider-container" id="sliderContainer">
-                    <a id="downloadBtn" href="#" download="news_photo.jpg" class="download-btn" title="Скачать это фото">Сохранить</a>
+                    <a id="downloadBtn" href="{{ post.image_url or '/static/src/newscard1.png' }}" download="news_photo.jpg" class="download-btn" title="Скачать это фото">Сохранить</a>
                     <button class="slider-btn prev" id="sliderPrevBtn">❮</button>
                     <button class="slider-btn next" id="sliderNextBtn">❯</button>
                     <img id="mainSliderImg"
@@ -657,7 +657,6 @@
             <a href="/all_news" class="p-related-link">Все новости</a>
             <a href="/gallery" class="p-related-link">Жизнь техникума</a>
             <a href="/admission" class="p-related-link">Поступление</a>
-            <a href="/schedule" class="p-related-link">Расписание</a>
         </div>
     </div>
 
@@ -703,7 +702,7 @@
         }
 
         if (mediaItems.length === 0) {
-            mediaItems.push({ type: 'image', url: 'https://placehold.co/1200x800/2D9CDB/FFFFFF?text=Фото+отсутствуют' });
+            mediaItems.push({ type: 'image', url: '/static/src/newscard1.png' });
         }
 
         let currentIndex = 0;

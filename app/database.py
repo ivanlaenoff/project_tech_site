@@ -1,10 +1,15 @@
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./sql_app.db"
+# Путь к базе считается от корня проекта, а не от текущей папки —
+# так приложение работает и при запуске из другого каталога (хостинг, systemd).
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.environ.get("KTTO_DB_PATH", os.path.join(BASE_DIR, "sql_app.db"))
+SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH}"
 
-# ПРОВЕРЬ ЭТУ СТРОКУ: название должно быть engine (маленькими буквами)
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
 )

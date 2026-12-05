@@ -73,7 +73,20 @@ class Application(Base):
     id = Column(Integer, primary_key=True, index=True)
     fio = Column(String, nullable=False)
     phone = Column(String, nullable=False)
+    email = Column(String, nullable=True)
+    specialty = Column(String, nullable=True)
+    comment = Column(Text, nullable=True)
+    status = Column(String, default="new")          # new / processing / enrolled / rejected
     created_at = Column(DateTime, default=datetime.utcnow)
+    processed_at = Column(DateTime, nullable=True)
+
+    STATUS_LABELS = {
+        "new": "Новая",
+        "processing": "В работе",
+        "enrolled": "Зачислен",
+        "rejected": "Отказ",
+    }
+
 
 
 # ======================================================================

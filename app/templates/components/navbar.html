@@ -1,8 +1,9 @@
-<div class="nav">
+<div class="nav" id="mainNav">
     <a href="/" class="{% if active_path == '/' %}nav-active{% endif %}">Главная</a>
 
     <div class="dropdown">
-        <a href="/about" class="{% if active_path.startswith('/about') %}nav-active{% endif %}">О нас ▾</a>
+        <a href="/about" class="{% if active_path.startswith('/about') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">О нас <span class="caret">▾</span></a>
 
         <div class="dropdown-menu">
             <a href="/about/history">История и традиции</a>
@@ -15,7 +16,8 @@
     </div>
 
     <div class="dropdown">
-        <a href="/admission" class="{% if active_path.startswith('/admission') %}nav-active{% endif %}">Поступление ▾</a>
+        <a href="/admission" class="{% if active_path.startswith('/admission') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">Поступление <span class="caret">▾</span></a>
 
         <div class="dropdown-menu">
             <a href="/admission/conditions">Условия поступления</a>
@@ -27,10 +29,10 @@
     </div>
 
     <div class="dropdown">
-        <a href="/students" class="{% if active_path.startswith('/students') %}nav-active{% endif %}">Студентам ▾</a>
+        <a href="/students" class="{% if active_path.startswith('/students') %}nav-active{% endif %}"
+            aria-haspopup="true" aria-expanded="false">Студентам <span class="caret">▾</span></a>
 
         <div class="dropdown-menu">
-            <a href="/schedule">Расписание</a>
             <a href="/students/scholarships">Стипендии</a>
             <a href="/students/dormitory">Общежитие</a>
             <a href="/students/practice">Практика</a>
@@ -40,5 +42,8 @@
     </div>
 
     <a href="/contacts" class="{% if active_path == '/contacts' %}nav-active{% endif %}">Контакты</a>
-    <a href="/login" class="nav-login">Войти</a>
+
+    <div class="nav-extra">
+        <a href="/apply" class="nav-apply">Подать заявку</a>
+    </div>
 </div>

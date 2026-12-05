@@ -1,38 +1,39 @@
 # -*- coding: utf-8 -*-
+import hmac
 import os
+import re
 import shutil
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
-from fastapi import FastAPI, Depends, HTTPException, Form, Query, Request
+from fastapi import BackgroundTasks, FastAPI, Depends, HTTPException, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import String, cast, func, or_
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
 
 import app.models as models
-from app.auth import (
-    add_user_context, display_name, hash_password, is_authenticated,
-    login_user, logout_user, refresh_session_context, require_auth,
-    require_role, user_role, verify_password,
-    NotAuthenticated, NotAllowed,
+from app.config import (
+    ACCOUNTS_ENABLED, ADMIN_PASSWORD, ADMIN_SECRET, SESSION_SECRET,
+    SMTP_FROM, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_TO, SMTP_USER,
+    SMTP_USE_SSL,
 )
 from app.content import PAGES
-from app.data import SPECIALTIES
+from app.data import ADMISSION_PLAN, SPECIALTIES
 from app.database import Base, SessionLocal, engine
-from app.seed import (
-    LESSON_TIMES, WEEKDAYS, ensure_seed_data,
-)
+from app.seed import ensure_seed_data
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
+ADMIN_TEMPLATES_DIR = os.path.join(BASE_DIR, "admin_templates")
 DOCS_DIR = os.path.join(STATIC_DIR, "docs")
 
 os.makedirs(os.path.join(STATIC_DIR, "news"), exist_ok=True)
@@ -44,14 +45,33 @@ app = FastAPI(title="КТТО — Кооперативный техникум Т
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/src", StaticFiles(directory=os.path.join(STATIC_DIR, "src")), name="src")
 
-app.add_middleware(SessionMiddleware,
-                   secret_key=os.environ.get("KTTO_SECRET", "ktto-session-secret"))
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Иконка сайта из логотипа — чтобы не было 404 в логах хостинга."""
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(STATIC_DIR, "src", "logoKTTO.png"),
+                        media_type="image/png")
+
+app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET)
 
 
 def _template_context(request: Request) -> dict:
-    ctx = add_user_context(request)
-    ctx["active_path"] = request.url.path
-    return ctx
+    """Общий контекст шаблонов (аккаунты отключены — всегда гость)."""
+    return {
+        "active_path": request.url.path,
+        "is_authenticated": False,
+        "user_role": "",
+        "user_name": "",
+        "user_group": "",
+        "user_id": None,
+        "accounts_enabled": ACCOUNTS_ENABLED,
+    }
+
+
+def add_user_context(request: Request) -> dict:
+    """Совместимость с шаблонами, которые передают контекст явно."""
+    return _template_context(request)
 
 
 templates = Jinja2Templates(
@@ -87,24 +107,82 @@ templates.env.filters["ru_date"] = _ru_date
 templates.env.filters["filesize"] = _filesize
 
 
+RU_MONTHS = {
+    1: "января", 2: "февраля", 3: "марта", 4: "апреля", 5: "мая", 6: "июня",
+    7: "июля", 8: "августа", 9: "сентября", 10: "октября", 11: "ноября",
+    12: "декабря",
+}
+RU_MONTHS_BY_NAME = {name: num for num, name in RU_MONTHS.items()}
+
+
+def _ru_long_date(value):
+    """2026-12-01 → «01 декабря 2026» (без английских названий месяцев)."""
+    try:
+        d = datetime.strptime(str(value).strip(), "%Y-%m-%d")
+    except Exception:
+        return value
+    return f"{d.day:02d} {RU_MONTHS[d.month]} {d.year}"
+
+
+def _normalize_news_date(value):
+    """
+    Приводит дату новости к виду ДД.ММ.ГГГГ.
+    Понимает: 2026-12-05, 5.12.2026, 05.12.2026, «5 декабря 2026».
+    Если распознать не удалось — возвращает строку как есть.
+    """
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return f"{m.group(3)}.{m.group(2)}.{m.group(1)}"
+
+    m = re.match(r"^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})$", s)
+    if m:
+        return f"{int(m.group(1)):02d}.{int(m.group(2)):02d}.{m.group(3)}"
+
+    m = re.match(r"^(\d{1,2})\s+([А-Яа-яЁё]+)\s+(\d{4})$", s)
+    if m and m.group(2).lower() in RU_MONTHS_BY_NAME:
+        month = RU_MONTHS_BY_NAME[m.group(2).lower()]
+        return f"{int(m.group(1)):02d}.{month:02d}.{m.group(3)}"
+
+    return s
+
+
 Base.metadata.create_all(bind=engine)
-ensure_seed_data()
+ensure_seed_data(create_accounts=ACCOUNTS_ENABLED)
 
 
-# ========== ОБРАБОТЧИКИ ОШИБОК АВТОРИЗАЦИИ ==========
-@app.exception_handler(NotAuthenticated)
-async def not_authenticated_handler(request: Request, exc: NotAuthenticated):
-    return RedirectResponse(url=f"/login?next={request.url.path}", status_code=303)
-
-
-@app.exception_handler(NotAllowed)
-async def not_allowed_handler(request: Request, exc: NotAllowed):
+# ========== ОБРАБОТЧИКИ ОШИБОК ==========
+def _error_page(request: Request, code: int, title: str, message: str):
     return templates.TemplateResponse(request, "error.html", {
         "request": request,
-        "code": 403,
-        "title": "Нет доступа",
-        "message": "Этот раздел доступен только пользователям с подходящей ролью.",
-    }, status_code=403)
+        "code": code,
+        "title": title,
+        "message": message,
+    }, status_code=code)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException):
+    if exc.status_code == 404:
+        return _error_page(request, 404, "Страница не найдена",
+                           "Возможно, страница была перемещена или удалена. "
+                           "Проверьте адрес или вернитесь на главную.")
+    if exc.status_code == 403:
+        return _error_page(request, 403, "Доступ закрыт",
+                           "У вас нет прав для просмотра этой страницы.")
+    return _error_page(request, exc.status_code, "Ошибка",
+                       "Не удалось выполнить запрос. Попробуйте ещё раз.")
+
+
+@app.exception_handler(Exception)
+async def unhandled_error_handler(request: Request, exc: Exception):
+    return _error_page(request, 500, "Внутренняя ошибка",
+                       "Что-то пошло не так. Мы уже разбираемся — попробуйте обновить страницу.")
 
 
 def get_db():
@@ -113,21 +191,6 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-def _safe_next(next_url: Optional[str]) -> str:
-    if next_url and next_url.startswith("/") and not next_url.startswith("//"):
-        return next_url
-    return "/"
-
-
-def _short_name(profile) -> str:
-    """Иванова Мария Ивановна → Иванова М. И."""
-    if not profile or not profile.last_name:
-        return ""
-    first = (profile.first_name or "")[:1]
-    middle = ""
-    return f"{profile.last_name} {first}."
 
 
 # ========== ГЛАВНАЯ ==========
@@ -148,6 +211,7 @@ async def read_root(request: Request, db: Session = Depends(get_db)):
         "news": news_items,
         "gallery": gallery,
         "videos": videos,
+        "specialties": SPECIALTIES,
         **add_user_context(request),
     })
 
@@ -236,7 +300,9 @@ async def get_about_page(request: Request):
 @app.get("/admission", response_class=HTMLResponse)
 async def get_admission_page(request: Request):
     return templates.TemplateResponse(request, "admission.html", {
-        "request": request, **add_user_context(request)})
+        "request": request,
+        "plan": ADMISSION_PLAN,
+        **add_user_context(request)})
 
 
 @app.get("/students", response_class=HTMLResponse)
@@ -252,12 +318,14 @@ async def get_info_page(request: Request):
 
 
 @app.get("/contacts", response_class=HTMLResponse)
-async def get_contacts_page(request: Request):
+async def get_contacts_page(request: Request, sent: int = 0):
     return templates.TemplateResponse(request, "contacts.html", {
-        "request": request, **add_user_context(request)})
+        "request": request,
+        "success": bool(sent),
+        **add_user_context(request)})
 
 
-@app.post("/contacts", response_class=HTMLResponse)
+@app.post("/contacts")
 async def post_contacts_page(
     request: Request,
     name: str = Form(...),
@@ -273,33 +341,105 @@ async def post_contacts_page(
         message=message.strip()[:4000],
     ))
     db.commit()
-    return templates.TemplateResponse(request, "contacts.html", {
-        "request": request,
-        "success": True,
-        **add_user_context(request),
-    })
+    # PRG: после отправки — редирект, чтобы F5 не создавал дубль
+    return RedirectResponse(url="/contacts?sent=1#feedback", status_code=303)
 
 
 @app.get("/apply", response_class=HTMLResponse)
-async def get_apply_page(request: Request):
+async def get_apply_page(request: Request, sent: int = 0, err: str = None):
+    open_specialties = [s for s in SPECIALTIES if s.get("admission_open")]
+    errors = {
+        "phone": "Проверьте ФИО и номер телефона — телефон должен содержать не менее 10 цифр.",
+        "consent": "Для отправки заявки нужно согласие на обработку персональных данных.",
+    }
     return templates.TemplateResponse(request, "apply.html", {
-        "request": request, **add_user_context(request)})
+        "request": request,
+        "success": bool(sent),
+        "specialties": open_specialties,
+        "error": errors.get(err or ""),
+        **add_user_context(request)})
+
+
+def _notify_application(app_id, fio, phone, specialty, email, comment):
+    """Письмо в приёмную комиссию о новой заявке (если настроен SMTP)."""
+    if not SMTP_HOST or not SMTP_TO:
+        return
+    import smtplib
+    from email.message import EmailMessage
+
+    message = EmailMessage()
+    message["Subject"] = f"Заявка на поступление №{app_id}"
+    message["From"] = SMTP_FROM or SMTP_USER or "noreply@localhost"
+    message["To"] = SMTP_TO
+    message.set_content(
+        "Новая заявка с сайта\n\n"
+        f"ФИО: {fio}\n"
+        f"Телефон: {phone}\n"
+        f"Специальность: {specialty}\n"
+        f"Email: {email or '—'}\n"
+        f"Комментарий: {comment or '—'}\n\n"
+        "Статус заявки можно изменить в админ-панели: /admin → Заявки на поступление."
+    )
+
+    try:
+        if SMTP_USE_SSL:
+            server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15)
+        else:
+            server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15)
+            server.starttls()
+        with server:
+            if SMTP_USER:
+                server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(message)
+    except Exception:
+        # Уведомление не должно ломать отправку заявки
+        pass
 
 
 @app.post("/apply")
 async def post_application(
     request: Request,
+    background_tasks: BackgroundTasks,
     fio: str = Form(...),
     phone: str = Form(...),
+    specialty: str = Form(None),
+    email: str = Form(None),
+    comment: str = Form(None),
+    consent: str = Form(None),
+    website: str = Form(None),  # honeypot: заполняют только боты
     db: Session = Depends(get_db),
 ):
-    db.add(models.Application(fio=fio, phone=phone))
+    # Скрытое поле заполнено — молча «принимаем», но ничего не сохраняем
+    if website:
+        return RedirectResponse(url="/apply?sent=1", status_code=303)
+
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) < 10 or len((fio or "").strip()) < 3:
+        return RedirectResponse(url="/apply?err=phone", status_code=303)
+    if not consent:
+        return RedirectResponse(url="/apply?err=consent", status_code=303)
+
+    chosen = (specialty or "").strip()
+    application = models.Application(
+        fio=fio.strip()[:200],
+        phone=phone.strip()[:60],
+        email=(email or "").strip()[:120] or None,
+        specialty=chosen[:200] or "Не указана",
+        comment=(comment or "").strip()[:2000] or None,
+        status="new",
+    )
+    db.add(application)
     db.commit()
-    return templates.TemplateResponse(request, "apply.html", {
-        "request": request,
-        "success": True,
-        **add_user_context(request),
-    })
+    db.refresh(application)
+
+    background_tasks.add_task(
+        _notify_application,
+        application.id, application.fio, application.phone,
+        application.specialty, application.email, application.comment,
+    )
+
+    # PRG: после отправки — редирект, чтобы F5 не создавал дубль
+    return RedirectResponse(url="/apply?sent=1", status_code=303)
 
 
 @app.get("/specialties", response_class=HTMLResponse)
@@ -392,579 +532,18 @@ for _slug, _page in PAGES.items():
     )
 
 
-# ========== ВХОД / РЕГИСТРАЦИЯ ==========
-@app.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, next: str = None):
-    if is_authenticated(request):
-        return RedirectResponse(url=_safe_next(next), status_code=303)
-    return templates.TemplateResponse(request, "login.html", {
-        "request": request,
-        "next": next or "",
-        **add_user_context(request),
-    })
-
-
-@app.post("/login")
-async def login(
-    request: Request,
-    email: str = Form(...),
-    password: str = Form(...),
-    next: str = Form(None),
-    db: Session = Depends(get_db),
-):
-    email = email.strip().lower()
-    user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
-
-    def error(text):
-        return templates.TemplateResponse(request, "login.html", {
-            "request": request,
-            "error": text,
-            "email": email,
-            "next": next or "",
-            **add_user_context(request),
-        }, status_code=400)
-
-    if not user:
-        return error("Пользователь с таким email не найден")
-    if not verify_password(password, user.password_hash):
-        return error("Неверный пароль")
-    if not user.is_active:
-        return error("Аккаунт заблокирован. Обратитесь в учебную часть")
-
-    login_user(request, user.id, user_role(user))
-    refresh_session_context(request, user, db)
-
-    if user_role(user) == models.UserRole.TEACHER.value:
-        return RedirectResponse(url=_safe_next(next) if next else "/teacher", status_code=303)
-    if user_role(user) == models.UserRole.ADMIN.value:
-        return RedirectResponse(url=_safe_next(next) if next else "/admin", status_code=303)
-    return RedirectResponse(url=_safe_next(next), status_code=303)
-
-
-@app.get("/register", response_class=HTMLResponse)
-async def register_page(request: Request, db: Session = Depends(get_db)):
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-    return templates.TemplateResponse(request, "register.html", {
-        "request": request,
-        "groups": groups,
-        **add_user_context(request),
-    })
-
-
-@app.post("/register")
-async def register(
-    request: Request,
-    email: str = Form(...),
-    password: str = Form(...),
-    confirm_password: str = Form(...),
-    first_name: str = Form(...),
-    last_name: str = Form(...),
-    phone: str = Form(None),
-    group_name: str = Form(None),
-    role: str = Form("student"),
-    db: Session = Depends(get_db),
-):
-    email = email.strip().lower()
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-
-    def error(text):
-        return templates.TemplateResponse(request, "register.html", {
-            "request": request,
-            "error": text,
-            "groups": groups,
-            "form": {
-                "email": email, "first_name": first_name, "last_name": last_name,
-                "phone": phone, "group_name": group_name, "role": role,
-            },
-            **add_user_context(request),
-        }, status_code=400)
-
-    if role not in ("student", "parent"):
-        return error("Самостоятельная регистрация доступна только студентам и родителям")
-    if password != confirm_password:
-        return error("Пароли не совпадают")
-    if len(password) < 6:
-        return error("Пароль должен содержать не менее 6 символов")
-    if db.query(models.User).filter(func.lower(models.User.email) == email).first():
-        return error("Пользователь с таким email уже зарегистрирован")
-    if role == "student" and not group_name:
-        return error("Выберите учебную группу")
-
-    user = models.User(
-        email=email,
-        password_hash=hash_password(password),
-        role=role,
-    )
-    db.add(user)
-    db.flush()
-
-    if role == "student":
-        group = db.query(models.Group).filter(models.Group.name == group_name).first()
-        db.add(models.StudentProfile(
-            user_id=user.id,
-            first_name=first_name.strip(),
-            last_name=last_name.strip(),
-            phone=phone,
-            group_name=group_name,
-            group_id=group.id if group else None,
-        ))
-    else:
-        db.add(models.ParentProfile(
-            user_id=user.id,
-            first_name=first_name.strip(),
-            last_name=last_name.strip(),
-            phone=phone,
-        ))
-
-    db.commit()
-    db.refresh(user)
-
-    login_user(request, user.id, user_role(user))
-    refresh_session_context(request, user, db)
-    return RedirectResponse(url="/diary", status_code=303)
-
-
-@app.get("/logout")
-async def logout(request: Request):
-    logout_user(request)
-    return RedirectResponse(url="/", status_code=303)
-
-
-# Служебный вход для локальной проверки интерфейса (только при KTTO_DEV_LOGIN=1)
-if os.environ.get("KTTO_DEV_LOGIN") == "1":
-    @app.get("/__dev_login")
-    async def dev_login(request: Request, email: str, next: str = "/", db: Session = Depends(get_db)):
-        user = db.query(models.User).filter(models.User.email == email).first()
-        if not user:
-            raise HTTPException(status_code=404)
-        login_user(request, user.id, user_role(user))
-        refresh_session_context(request, user, db)
-        return RedirectResponse(url=_safe_next(next), status_code=303)
-
-
-@app.get("/profile", response_class=HTMLResponse)
-async def profile_page(
-    request: Request,
-    user: models.User = Depends(require_auth),
-    db: Session = Depends(get_db),
-):
-    role = user_role(user)
-    profile = None
-    if role == models.UserRole.STUDENT.value:
-        profile = db.query(models.StudentProfile).filter(
-            models.StudentProfile.user_id == user.id).first()
-    elif role == models.UserRole.TEACHER.value:
-        profile = db.query(models.TeacherProfile).filter(
-            models.TeacherProfile.user_id == user.id).first()
-    elif role == models.UserRole.PARENT.value:
-        profile = db.query(models.ParentProfile).filter(
-            models.ParentProfile.user_id == user.id).first()
-
-    return templates.TemplateResponse(request, "profile.html", {
-        "request": request,
-        "user": user,
-        "profile": profile,
-        "role": role,
-        **add_user_context(request),
-    })
-
-
-@app.post("/profile/password")
-async def change_password(
-    request: Request,
-    current_password: str = Form(...),
-    new_password: str = Form(...),
-    confirm_password: str = Form(...),
-    user: models.User = Depends(require_auth),
-    db: Session = Depends(get_db),
-):
-    role = user_role(user)
-    profile = None
-    if role == models.UserRole.STUDENT.value:
-        profile = db.query(models.StudentProfile).filter(
-            models.StudentProfile.user_id == user.id).first()
-    elif role == models.UserRole.TEACHER.value:
-        profile = db.query(models.TeacherProfile).filter(
-            models.TeacherProfile.user_id == user.id).first()
-
-    def render(error=None, success=None):
-        return templates.TemplateResponse(request, "profile.html", {
-            "request": request, "user": user, "profile": profile, "role": role,
-            "error": error, "success": success, **add_user_context(request),
-        }, status_code=400 if error else 200)
-
-    if not verify_password(current_password, user.password_hash):
-        return render(error="Текущий пароль указан неверно")
-    if new_password != confirm_password:
-        return render(error="Новые пароли не совпадают")
-    if len(new_password) < 6:
-        return render(error="Пароль должен содержать не менее 6 символов")
-
-    user.password_hash = hash_password(new_password)
-    db.commit()
-    return render(success="Пароль обновлён")
-
-
-# ========== РАСПИСАНИЕ ==========
-def _schedule_grid(rows):
-    grid = {}
-    for row in rows:
-        grid.setdefault(row.weekday, {})[row.lesson_no] = row
-    return grid
-
-
-@app.get("/schedule", response_class=HTMLResponse)
-async def schedule_page(
-    request: Request,
-    group: str = None,
-    db: Session = Depends(get_db),
-):
-    user = None
-    user_id = request.session.get("user_id")
-    if user_id:
-        user = db.query(models.User).filter(models.User.id == user_id).first()
-
-    role = user_role(user) if user else ""
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-
-    profile = None
-    if role == models.UserRole.STUDENT.value:
-        profile = db.query(models.StudentProfile).filter(
-            models.StudentProfile.user_id == user.id).first()
-        group = (profile.group_name if profile else None) or group
-
-    if not group and groups:
-        group = groups[0].name
-
-    current_group = db.query(models.Group).filter(models.Group.name == group).first()
-    rows = []
-    if current_group:
-        rows = (db.query(models.Schedule)
-                .filter(models.Schedule.group_id == current_group.id)
-                .order_by(models.Schedule.weekday, models.Schedule.lesson_no).all())
-
-    grid = _schedule_grid(rows)
-
-    today = date.today().isoweekday()
-    today_weekday = today if 1 <= today <= 6 else None
-
-    return templates.TemplateResponse(request, "schedule.html", {
-        "request": request,
-        "groups": groups,
-        "current_group": current_group,
-        "group_name": group,
-        "grid": grid,
-        "weekdays": WEEKDAYS,
-        "lesson_times": LESSON_TIMES,
-        "today_weekday": today_weekday,
-        "is_student_view": role == models.UserRole.STUDENT.value,
-        **add_user_context(request),
-    })
-
-
-# ========== ДНЕВНИК ==========
-@app.get("/diary", response_class=HTMLResponse)
-async def diary_page(
-    request: Request,
-    user: models.User = Depends(require_auth),
-    db: Session = Depends(get_db),
-):
-    role = user_role(user)
-    if role == models.UserRole.TEACHER.value:
-        return RedirectResponse(url="/teacher", status_code=303)
-    if role == models.UserRole.ADMIN.value:
-        return RedirectResponse(url="/admin", status_code=303)
-
-    profile = db.query(models.StudentProfile).filter(
-        models.StudentProfile.user_id == user.id).first()
-
-    grades = []
-    by_subject = {}
-    average = None
-    if profile:
-        grades = (db.query(models.Grade)
-                  .filter(models.Grade.user_id == user.id)
-                  .order_by(models.Grade.date.desc(), models.Grade.id.desc()).all())
-        for g in grades:
-            bucket = by_subject.setdefault(g.subject, {"marks": [], "avg": None})
-            bucket["marks"].append(g.mark)
-        for subject, bucket in by_subject.items():
-            bucket["avg"] = round(sum(bucket["marks"]) / len(bucket["marks"]), 2)
-        if grades:
-            average = round(sum(g.mark for g in grades) / len(grades), 2)
-
-    homework = []
-    group = None
-    if profile and profile.group_id:
-        group = db.query(models.Group).filter(models.Group.id == profile.group_id).first()
-        homework = (db.query(models.Homework)
-                    .filter(models.Homework.group_id == profile.group_id)
-                    .order_by(models.Homework.due_date).all())
-
-    today_lessons = []
-    if group:
-        weekday = date.today().isoweekday()
-        if 1 <= weekday <= 6:
-            today_lessons = (db.query(models.Schedule)
-                             .filter(models.Schedule.group_id == group.id,
-                                     models.Schedule.weekday == weekday)
-                             .order_by(models.Schedule.lesson_no).all())
-
-    return templates.TemplateResponse(request, "diary.html", {
-        "request": request,
-        "user": user,
-        "profile": profile,
-        "group": group,
-        "grades": grades,
-        "by_subject": by_subject,
-        "average": average,
-        "homework": homework,
-        "today_lessons": today_lessons,
-        "lesson_times": LESSON_TIMES,
-        **add_user_context(request),
-    })
-
-
-# ========== КАБИНЕТ ПРЕПОДАВАТЕЛЯ ==========
-@app.get("/teacher", response_class=HTMLResponse)
-async def teacher_dashboard(
-    request: Request,
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    profile = db.query(models.TeacherProfile).filter(
-        models.TeacherProfile.user_id == user.id).first()
-    short = _short_name(profile)
-
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-    weekday = date.today().isoweekday()
-    today_lessons = []
-    if 1 <= weekday <= 6:
-        today_lessons = (db.query(models.Schedule)
-                         .filter(models.Schedule.weekday == weekday)
-                         .order_by(models.Schedule.lesson_no).all())
-
-    last_name = (profile.last_name or "") if profile else ""
-    my_lessons = [l for l in today_lessons
-                  if last_name and (l.teacher_name or "").startswith(last_name)]
-
-    students = (db.query(models.StudentProfile)
-                .order_by(models.StudentProfile.group_name, models.StudentProfile.last_name)
-                .all())
-
-    groups_count = {g.name: sum(1 for s in students if s.group_name == g.name) for g in groups}
-
-    return templates.TemplateResponse(request, "teacher.html", {
-        "request": request,
-        "profile": profile,
-        "short_name": short,
-        "groups": groups,
-        "groups_count": groups_count,
-        "today_lessons": today_lessons,
-        "my_lessons": my_lessons,
-        "students": students,
-        "weekday_name": WEEKDAYS.get(weekday, "Воскресенье"),
-        "lesson_times": LESSON_TIMES,
-        **add_user_context(request),
-    })
-
-
-@app.get("/teacher/journal", response_class=HTMLResponse)
-async def teacher_journal(
-    request: Request,
-    group: str = None,
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-    if not group and groups:
-        group = groups[0].name
-    current_group = db.query(models.Group).filter(models.Group.name == group).first()
-
-    students, student_rows, recent_grades = [], [], []
-    if current_group:
-        students = (db.query(models.StudentProfile)
-                    .filter(models.StudentProfile.group_name == current_group.name)
-                    .order_by(models.StudentProfile.last_name).all())
-        for s in students:
-            grades = (db.query(models.Grade)
-                      .filter(models.Grade.user_id == s.user_id)
-                      .order_by(models.Grade.date.desc()).all())
-            avg = round(sum(g.mark for g in grades) / len(grades), 2) if grades else None
-            student_rows.append({
-                "profile": s,
-                "avg": avg,
-                "count": len(grades),
-                "last": grades[0] if grades else None,
-            })
-        ids = [s.user_id for s in students]
-        if ids:
-            recent_grades = (db.query(models.Grade)
-                             .filter(models.Grade.user_id.in_(ids))
-                             .order_by(models.Grade.date.desc(), models.Grade.id.desc())
-                             .limit(15).all())
-
-    return templates.TemplateResponse(request, "teacher_journal.html", {
-        "request": request,
-        "groups": groups,
-        "current_group": current_group,
-        "students": students,
-        "student_rows": student_rows,
-        "recent_grades": recent_grades,
-        "today": date.today().strftime("%Y-%m-%d"),
-        **add_user_context(request),
-    })
-
-
-@app.post("/teacher/grade")
-async def teacher_add_grade(
-    request: Request,
-    student_id: int = Form(...),
-    subject: str = Form(...),
-    mark: int = Form(...),
-    grade_date: str = Form(None),
-    comment: str = Form(None),
-    group: str = Form(None),
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    profile = db.query(models.StudentProfile).filter(
-        models.StudentProfile.user_id == student_id).first()
-    teacher = db.query(models.TeacherProfile).filter(
-        models.TeacherProfile.user_id == user.id).first()
-
-    if profile and 1 <= int(mark) <= 5:
-        db.add(models.Grade(
-            user_id=student_id,
-            subject=subject.strip()[:120],
-            mark=int(mark),
-            date=grade_date or date.today().strftime("%Y-%m-%d"),
-            teacher_name=_short_name(teacher),
-            comment=(comment or "").strip()[:300] or None,
-        ))
-        db.commit()
-
-    target = f"/teacher/journal?group={group}" if group else "/teacher/journal"
-    return RedirectResponse(url=target, status_code=303)
-
-
-@app.post("/teacher/grade/delete")
-async def teacher_delete_grade(
-    grade_id: int = Form(...),
-    group: str = Form(None),
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    grade = db.query(models.Grade).filter(models.Grade.id == grade_id).first()
-    if grade:
-        db.delete(grade)
-        db.commit()
-    return RedirectResponse(url=f"/teacher/journal?group={group}" if group else "/teacher/journal",
-                            status_code=303)
-
-
-@app.get("/teacher/schedule", response_class=HTMLResponse)
-async def teacher_schedule(
-    request: Request,
-    group: str = None,
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    groups = db.query(models.Group).order_by(models.Group.name).all()
-    if not group and groups:
-        group = groups[0].name
-    current_group = db.query(models.Group).filter(models.Group.name == group).first()
-
-    rows = []
-    if current_group:
-        rows = (db.query(models.Schedule)
-                .filter(models.Schedule.group_id == current_group.id)
-                .order_by(models.Schedule.weekday, models.Schedule.lesson_no).all())
-
-    return templates.TemplateResponse(request, "teacher_schedule.html", {
-        "request": request,
-        "groups": groups,
-        "current_group": current_group,
-        "group_name": group,
-        "rows": rows,
-        "grid": _schedule_grid(rows),
-        "weekdays": WEEKDAYS,
-        "lesson_times": LESSON_TIMES,
-        "lesson_types": ["Лекция", "Практика", "Лабораторная"],
-        **add_user_context(request),
-    })
-
-
-@app.post("/teacher/schedule/save")
-async def teacher_schedule_save(
-    group: str = Form(...),
-    weekday: int = Form(...),
-    lesson_no: int = Form(...),
-    subject: str = Form(...),
-    teacher_name: str = Form(None),
-    room: str = Form(None),
-    lesson_type: str = Form("Практика"),
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    current_group = db.query(models.Group).filter(models.Group.name == group).first()
-    if current_group:
-        existing = (db.query(models.Schedule)
-                    .filter(models.Schedule.group_id == current_group.id,
-                            models.Schedule.weekday == weekday,
-                            models.Schedule.lesson_no == lesson_no).first())
-        if existing:
-            existing.subject = subject.strip()
-            existing.teacher_name = teacher_name
-            existing.room = room
-            existing.lesson_type = lesson_type
-        else:
-            db.add(models.Schedule(
-                group_id=current_group.id, weekday=weekday, lesson_no=lesson_no,
-                subject=subject.strip(), teacher_name=teacher_name, room=room,
-                lesson_type=lesson_type,
-            ))
-        db.commit()
-    return RedirectResponse(url=f"/teacher/schedule?group={group}", status_code=303)
-
-
-@app.post("/teacher/schedule/delete")
-async def teacher_schedule_delete(
-    lesson_id: int = Form(...),
-    group: str = Form(None),
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    row = db.query(models.Schedule).filter(models.Schedule.id == lesson_id).first()
-    if row:
-        db.delete(row)
-        db.commit()
-    return RedirectResponse(url=f"/teacher/schedule?group={group}" if group else "/teacher/schedule",
-                            status_code=303)
-
-
-@app.post("/teacher/homework")
-async def teacher_add_homework(
-    group: str = Form(...),
-    subject: str = Form(...),
-    task: str = Form(...),
-    due_date: str = Form(None),
-    user: models.User = Depends(require_role("teacher", "admin")),
-    db: Session = Depends(get_db),
-):
-    current_group = db.query(models.Group).filter(models.Group.name == group).first()
-    teacher = db.query(models.TeacherProfile).filter(
-        models.TeacherProfile.user_id == user.id).first()
-    if current_group:
-        db.add(models.Homework(
-            group_id=current_group.id,
-            subject=subject.strip()[:120],
-            task=task.strip()[:1000],
-            due_date=due_date or None,
-            teacher_name=_short_name(teacher),
-        ))
-        db.commit()
-    return RedirectResponse(url=f"/teacher/journal?group={group}", status_code=303)
+# ========== РАСПИСАНИЕ (убрано с публичного сайта) ==========
+# Сетка занятий групп с преподавателями и кабинетами не публикуется:
+# доступ к ней имел любой посетитель. Данные в БД сохранены, шаблон лежит
+# в app/templates/_disabled_accounts/schedule.html — легко вернуть.
+@app.get("/schedule", include_in_schema=False)
+async def schedule_page_redirect():
+    return RedirectResponse(url="/students", status_code=301)
+
+
+@app.get("/students/schedule", include_in_schema=False)
+async def students_schedule_redirect():
+    return RedirectResponse(url="/students", status_code=301)
 
 
 # ========== АДМИНКА ==========
@@ -979,49 +558,33 @@ def _save_upload(file, subdir="news", prefix="file"):
 
 
 class AdminAuth(AuthenticationBackend):
-    """Авторизация в /admin: администраторы и преподаватели."""
+    """Вход в /admin по одному паролю (логин не нужен)."""
 
     def __init__(self):
         # Отдельная cookie для админки, чтобы не конфликтовать с основной сессией
         self.middlewares = [
             Middleware(SessionMiddleware,
-                       secret_key=os.environ.get("KTTO_ADMIN_SECRET", "ktto-admin-secret"),
+                       secret_key=ADMIN_SECRET,
                        session_cookie="admin_session"),
         ]
         self.login_path = "/admin/login"
 
     async def login(self, request: Request) -> bool:
         form = await request.form()
-        email = (form.get("username") or "").strip().lower()
-        password = form.get("password") or ""
-
-        db = SessionLocal()
-        try:
-            user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
-            ok = bool(user) and bool(user.is_active) and verify_password(
-                password, user.password_hash) and user_role(user) in (
-                models.UserRole.ADMIN.value, models.UserRole.TEACHER.value)
-            if ok:
-                request.session.update({
-                    "admin_authenticated": True,
-                    "admin_email": user.email,
-                    "admin_name": display_name(user, db),
-                })
-            return ok
-        finally:
-            db.close()
+        password = (form.get("password") or "").strip()
+        if hmac.compare_digest(password, ADMIN_PASSWORD):
+            request.session["admin_authenticated"] = True
+            return True
+        return False
 
     async def logout(self, request: Request):
         request.session.clear()
         return True
 
     async def authenticate(self, request: Request):
-        if not request.session.get("admin_authenticated"):
-            try:
-                return RedirectResponse(request.url_for("admin:login"), status_code=302)
-            except Exception:
-                return RedirectResponse("/admin/login", status_code=302)
-        return True
+        if request.session.get("admin_authenticated"):
+            return True
+        return RedirectResponse("/admin/login", status_code=302)
 
 
 class NewsAdmin(ModelView, model=models.News):
@@ -1030,11 +593,34 @@ class NewsAdmin(ModelView, model=models.News):
     icon = "fa-solid fa-newspaper"
     column_list = [models.News.id, models.News.title, models.News.date]
     column_searchable_list = [models.News.title, models.News.description]
+    column_labels = {
+        "title": "Заголовок",
+        "description": "Текст новости",
+        "date": "Дата (ДД.ММ.ГГГГ)",
+    }
     form_columns = ["title", "description", "date"]
+
+    # Поля, которых нет в модели. Их обязательно надо убрать из data перед
+    # сохранением, иначе sqladmin падает: 'NoneType' object has no attribute 'nullable'
+    _EXTRA_FIELDS = ("date_picker", "image_file", "video_upload",
+                     "gallery_files", "document_files", "video_order")
 
     async def scaffold_form(self, *args, **kwargs):
         from wtforms import FileField, StringField
         form_class = await super().scaffold_form(*args, **kwargs)
+
+        # календарь: при выборе подставляет дату в текстовое поле в формате ДД.ММ.ГГГГ
+        form_class.date_picker = StringField(
+            "Или выберите в календаре",
+            render_kw={
+                "type": "date",
+                "onchange": (
+                    "var d=document.getElementById('date');"
+                    "if(this.value&&d){var p=this.value.split('-');"
+                    "d.value=p[2]+'.'+p[1]+'.'+p[0];}"
+                ),
+            },
+        )
         form_class.image_file = FileField("Загрузить картинку (обложка)")
         form_class.video_upload = FileField("Загрузить видео файл")
         form_class.gallery_files = FileField(
@@ -1051,6 +637,17 @@ class NewsAdmin(ModelView, model=models.News):
     async def on_model_change(self, data, model, is_created, request):
         form_data = await request.form()
 
+        # 1) Убираем из data поля, которых нет в таблице news
+        for field_name in self._EXTRA_FIELDS:
+            data.pop(field_name, None)
+
+        # 2) Дата: если выбрали в календаре — она важнее текстового поля.
+        #    Приводим к ДД.ММ.ГГГГ (on_model_change вызывается до применения data).
+        picker_value = (form_data.get("date_picker") or "").strip()
+        typed_value = (data.get("date") or "").strip()
+        data["date"] = _normalize_news_date(picker_value or typed_value)
+
+        # 3) Загрузки
         file = form_data.get("image_file")
         if file and hasattr(file, "filename") and file.filename:
             filename, _ = _save_upload(file, "news", "news")
@@ -1060,13 +657,6 @@ class NewsAdmin(ModelView, model=models.News):
         if video_file and hasattr(video_file, "filename") and video_file.filename:
             filename, _ = _save_upload(video_file, os.path.join("news", "videos"), "video")
             model.video_url = f"/static/news/videos/{filename}"
-
-        if model.date:
-            try:
-                d = datetime.strptime(model.date, "%Y-%m-%d")
-                model.date = d.strftime("%d %B %Y")
-            except Exception:
-                pass
 
         raw_order = form_data.get("video_order")
         model.video_order = int(raw_order) if raw_order and raw_order.isdigit() else 0
@@ -1122,6 +712,9 @@ class DocumentAdmin(ModelView, model=models.DocumentFile):
 
     async def on_model_change(self, data, model, is_created, request):
         form_data = await request.form()
+        # file_upload нет в таблице documents — убираем, иначе sqladmin падает
+        data.pop("file_upload", None)
+
         file = form_data.get("file_upload")
         if file and hasattr(file, "filename") and file.filename:
             filename, filepath = _save_upload(file, "docs", "doc")
@@ -1180,6 +773,7 @@ class UserAdmin(ModelView, model=models.User):
         return form_class
 
     async def on_model_change(self, data, model, is_created, request):
+        from app.auth import hash_password
         form_data = await request.form()
         new_password = (form_data.get("new_password") or "").strip()
         if new_password:
@@ -1215,8 +809,41 @@ class ApplicationAdmin(ModelView, model=models.Application):
     name_plural = "Заявки на поступление"
     icon = "fa-solid fa-envelope-open-text"
     column_list = [models.Application.id, models.Application.fio,
-                   models.Application.phone, models.Application.created_at]
+                   models.Application.phone, models.Application.specialty,
+                   models.Application.status, models.Application.created_at]
+    column_searchable_list = [models.Application.fio, models.Application.phone,
+                              models.Application.email, models.Application.specialty]
+    column_default_sort = [("created_at", True)]
+    column_labels = {
+        "fio": "ФИО абитуриента",
+        "phone": "Телефон",
+        "email": "Email",
+        "specialty": "Специальность",
+        "comment": "Комментарий",
+        "status": "Статус",
+        "created_at": "Создана",
+        "processed_at": "Обработана",
+    }
+    column_formatters = {
+        models.Application.status: lambda m, a: {
+            "new": "Новая",
+            "processing": "В работе",
+            "enrolled": "Зачислен",
+            "rejected": "Отказ",
+        }.get(m.status or "new", m.status),
+    }
     can_create = False
+    can_export = True
+    form_columns = ["status", "comment"]
+
+    async def on_model_change(self, data, model, is_created, request):
+        # on_model_change вызывается ДО применения данных формы,
+        # поэтому статус берём из data, а не из model
+        new_status = data.get("status") or model.status
+        if new_status and new_status != "new":
+            model.processed_at = datetime.utcnow()
+        else:
+            model.processed_at = None
 
 
 class FeedbackAdmin(ModelView, model=models.FeedbackMessage):
@@ -1235,9 +862,14 @@ admin = Admin(
     engine,
     base_url="/admin",
     title="КТТО — панель управления",
+    templates_dir=ADMIN_TEMPLATES_DIR,
     authentication_backend=AdminAuth(),
 )
 
-for _view in (NewsAdmin, DocumentAdmin, ScheduleAdmin, GroupAdmin, UserAdmin,
-              GradeAdmin, HomeworkAdmin, ApplicationAdmin, FeedbackAdmin):
+_admin_views = [NewsAdmin, DocumentAdmin, GroupAdmin,
+                ApplicationAdmin, FeedbackAdmin]
+if ACCOUNTS_ENABLED:
+    _admin_views += [UserAdmin, GradeAdmin, HomeworkAdmin]
+
+for _view in _admin_views:
     admin.add_view(_view)

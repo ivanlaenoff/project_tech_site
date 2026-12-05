@@ -13,18 +13,71 @@
                 <li><a href="/documents">Документы</a></li>
                 <li><a href="/gallery">Жизнь техникума</a></li>
                 <li><a href="/apply">Поступить онлайн</a></li>
-                <li><a href="/login">Личный кабинет</a></li>
             </ul>
         </div>
         <div class="footer-col">
             <h4>Контакты</h4>
             <p>Адрес: 392020, г. Тамбов, ул. Пролетарская, д. 252/2</p>
-            <p>Директор: 8(4752) 53-53-70</p>
-            <p>Приемная комиссия: 8(4752) 53-65-60</p>
-            <p>Email: tkt33@inbox.ru</p>
+            <p>Директор: <a href="tel:+74752535370">8(4752) 53-53-70</a></p>
+            <p>Приёмная комиссия: <a href="tel:+74752536560">8(4752) 53-65-60</a></p>
+            <p>Бухгалтерия: <a href="tel:+74752451261">8(4752) 45-12-61</a></p>
+            <p>Email: <a href="mailto:tkt33@inbox.ru">tkt33@inbox.ru</a></p>
         </div>
     </div>
     <div class="footer-bottom">
         <p>&copy; 2026 КТТО. Все права защищены.</p>
     </div>
 </footer>
+
+<!-- Версия для слабовидящих -->
+<div class="a11y-widget">
+    <button class="a11y-toggle" id="a11yToggle" type="button" aria-expanded="false"
+        aria-controls="a11yPanel" title="Настройки для слабовидящих">
+        <span class="a11y-eye" aria-hidden="true">👁</span>
+        <span class="a11y-text">Для слабовидящих</span>
+    </button>
+
+    <div class="a11y-panel" id="a11yPanel" hidden>
+        <div class="a11y-head">
+            <span>Настройки отображения</span>
+            <button type="button" class="a11y-close" id="a11yClose" aria-label="Закрыть настройки">✕</button>
+        </div>
+
+        <div class="a11y-row">
+            <span class="a11y-label">Размер текста</span>
+            <div class="a11y-btns">
+                <button type="button" data-a11y="fs-1" aria-label="Обычный текст">A</button>
+                <button type="button" data-a11y="fs-2" aria-label="Крупный текст">A+</button>
+                <button type="button" data-a11y="fs-3" aria-label="Очень крупный текст">A++</button>
+            </div>
+        </div>
+
+        <div class="a11y-row">
+            <span class="a11y-label">Контраст</span>
+            <div class="a11y-btns">
+                <button type="button" data-a11y="contrast">Чёрно-белый</button>
+            </div>
+        </div>
+
+        <div class="a11y-row">
+            <span class="a11y-label">Изображения</span>
+            <div class="a11y-btns">
+                <button type="button" data-a11y="noimg">Скрыть</button>
+            </div>
+        </div>
+
+        <div class="a11y-row">
+            <span class="a11y-label">Интервалы</span>
+            <div class="a11y-btns">
+                <button type="button" data-a11y="spacing">Увеличить</button>
+            </div>
+        </div>
+
+        <button type="button" class="a11y-reset" data-a11y="reset">Сбросить настройки</button>
+    </div>
+</div>
+
+<!-- Кнопка «наверх» -->
+<button class="to-top" id="toTop" type="button" aria-label="Вернуться наверх" hidden>↑</button>
+
+<script src="/static/js/site.js" defer></script>

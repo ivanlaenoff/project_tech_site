@@ -205,8 +205,47 @@ def _ensure_columns():
                 conn.execute(text(
                     "ALTER TABLE teacher_profiles ADD COLUMN middle_name VARCHAR"))
 
+        if "applications" in tables:
+            cols = [row[1] for row in conn.execute(
+                text("PRAGMA table_info(applications)"))]
+            additions = {
+                "email": "VARCHAR",
+                "specialty": "VARCHAR",
+                "comment": "TEXT",
+                "status": "VARCHAR",
+                "processed_at": "DATETIME",
+            }
+            for column, sql_type in additions.items():
+                if column not in cols:
+                    conn.execute(text(
+                        f"ALTER TABLE applications ADD COLUMN {column} {sql_type}"))
 
-def ensure_seed_data():
+
+def _drop_demo_accounts(db: Session):
+    """Убирает демо-аккаунты, когда система аккаунтов отключена."""
+    emails = [t[0] for t in TEACHERS] + [
+        "admin@tkt33.ru", "student@tkt33.ru", "student2@tkt33.ru",
+        "student3@tkt33.ru", "student4@tkt33.ru", "student5@tkt33.ru",
+        "student6@tkt33.ru",
+    ]
+    users = db.query(models.User).filter(models.User.email.in_(emails)).all()
+    ids = [u.id for u in users]
+    if ids:
+        db.query(models.Grade).filter(models.Grade.user_id.in_(ids)).delete(
+            synchronize_session=False)
+        db.query(models.StudentProfile).filter(
+            models.StudentProfile.user_id.in_(ids)).delete(synchronize_session=False)
+        db.query(models.TeacherProfile).filter(
+            models.TeacherProfile.user_id.in_(ids)).delete(synchronize_session=False)
+        db.query(models.ParentProfile).filter(
+            models.ParentProfile.user_id.in_(ids)).delete(synchronize_session=False)
+        db.query(models.User).filter(models.User.id.in_(ids)).delete(
+            synchronize_session=False)
+    db.query(models.Homework).delete(synchronize_session=False)
+    db.commit()
+
+
+def ensure_seed_data(create_accounts: bool = True):
     db: Session = SessionLocal()
     try:
         _ensure_columns()
@@ -231,8 +270,13 @@ def ensure_seed_data():
                     db.add(models.Schedule(group_id=group.id, **row))
             db.commit()
 
+        # ---- аккаунты (временно отключены — см. app/config.py) ----
+        if not create_accounts:
+            _drop_demo_accounts(db)
+
         # ---- администратор ----
-        if not db.query(models.User).filter(models.User.email == "admin@tkt33.ru").first():
+        if create_accounts and not db.query(models.User).filter(
+                models.User.email == "admin@tkt33.ru").first():
             db.add(models.User(
                 email="admin@tkt33.ru",
                 password_hash=hash_password("admin123"),
@@ -241,7 +285,8 @@ def ensure_seed_data():
             db.commit()
 
         # ---- преподаватели ----
-        for email, password, last, first, middle, position, subject in TEACHERS:
+        for email, password, last, first, middle, position, subject in (
+                TEACHERS if create_accounts else []):
             user = db.query(models.User).filter(models.User.email == email).first()
             if not user:
                 user = models.User(
@@ -277,7 +322,8 @@ def ensure_seed_data():
             ("student5@tkt33.ru", "student123", "Соколова", "Полина", "ИС-21", "21-ИС-005"),
             ("student6@tkt33.ru", "student123", "Лебедев", "Максим", "БД-21", "21-БД-001"),
         ]
-        for email, password, last, first, group_name, record_book in demo_students:
+        for email, password, last, first, group_name, record_book in (
+                demo_students if create_accounts else []):
             user = db.query(models.User).filter(models.User.email == email).first()
             if not user:
                 user = models.User(
@@ -300,7 +346,9 @@ def ensure_seed_data():
         db.commit()
 
         # ---- оценки демо-студента ----
-        student = db.query(models.User).filter(models.User.email == "student@tkt33.ru").first()
+        student = (db.query(models.User)
+                   .filter(models.User.email == "student@tkt33.ru").first()
+                   if create_accounts else None)
         if student and db.query(models.Grade).filter(models.Grade.user_id == student.id).count() == 0:
             plan = [
                 ("Информационные технологии", 5, "2026-09-12"),
@@ -331,7 +379,8 @@ def ensure_seed_data():
 
         # ---- домашние задания ----
         is21 = groups_map.get("ИС-21")
-        if is21 and db.query(models.Homework).filter(models.Homework.group_id == is21.id).count() == 0:
+        if create_accounts and is21 and db.query(models.Homework).filter(
+                models.Homework.group_id == is21.id).count() == 0:
             today = date.today()
             tasks = [
                 ("Программирование на Python", "Реализовать классы для задачи «Библиотека», "

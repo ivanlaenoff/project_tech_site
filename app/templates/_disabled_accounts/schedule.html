@@ -26,12 +26,8 @@
             <div>
                 <h1>Расписание занятий</h1>
                 <p>
-                    {% if is_student_view %}
-                    Расписание вашей группы{% if group_name %} <strong>{{ group_name }}</strong>{% endif %}.
-                    Изменения публикуются на стенде учебной части.
-                    {% else %}
-                    Выберите группу — расписание обновляется преподавателями и учебной частью.
-                    {% endif %}
+                    Выберите группу — расписание обновляют учебная часть и старосты.
+                    {% if group_name %}Сейчас открыта группа <strong>{{ group_name }}</strong>.{% endif %}
                 </p>
             </div>
             <div class="sched-tabs">
@@ -39,7 +35,6 @@
             </div>
         </div>
 
-        {% if not is_student_view %}
         <div class="sched-controls">
             <div class="sched-tabs">
                 {% for g in groups %}
@@ -48,7 +43,6 @@
                 {% endfor %}
             </div>
         </div>
-        {% endif %}
 
         <div class="panel">
             <div class="panel-title">

@@ -543,10 +543,31 @@
                 <div class="p-stat-label">Квалификация по окончании</div>
             </div>
             <div class="p-stat">
-                <div class="p-stat-value">{{ current.budget_places }}</div>
-                <div class="p-stat-label">Бюджетных мест в плане приёма</div>
+                <div class="p-stat-value">{{ current.total_places if current.total_places is defined else (current.budget_places + current.paid_places) }}</div>
+                <div class="p-stat-label">Мест в плане приёма 2026/2027</div>
             </div>
         </div>
+
+        {% if not current.admission_open %}
+        <div class="p-notice">
+            <div class="p-notice-icon">ℹ️</div>
+            <div>
+                <h3>Приём на 2026/2027 учебный год не объявлен</h3>
+                <p>{{ current.admission_note or 'Специальность есть в образовательных программах техникума, но в плане приёма 2026/2027 места не выделены.' }}
+                    Уточнить информацию можно в приёмной комиссии: 8(4752) 53-65-60.</p>
+            </div>
+        </div>
+        {% else %}
+        <div class="p-notice">
+            <div class="p-notice-icon">✅</div>
+            <div>
+                <h3>Приём на 2026/2027 учебный год открыт</h3>
+                <p>{{ current.admission_note or 'Места выделены по плану приёма.' }}
+                    Всего мест: {{ current.total_places if current.total_places is defined else (current.budget_places + current.paid_places) }},
+                    бюджетных: {{ current.budget_places }}.</p>
+            </div>
+        </div>
+        {% endif %}
 
         {% if current.highlights %}
         <div class="spec-highlights">
@@ -663,14 +684,25 @@
             <aside class="spec-aside">
                 <div class="spec-aside-card">
                     <div class="spec-aside-title">Поступление</div>
+                    {% if current.admission_open %}
                     <div class="spec-aside-row">
-                        <span>Бюджетных мест</span>
-                        <b class="is-accent">{{ current.budget_places }}</b>
+                        <span>Всего мест в плане</span>
+                        <b class="is-accent">{{ current.total_places if current.total_places is defined else (current.budget_places + current.paid_places) }}</b>
+                    </div>
+                    <div class="spec-aside-row">
+                        <span>Из них бюджетных</span>
+                        <b>{{ current.budget_places }}</b>
                     </div>
                     <div class="spec-aside-row">
                         <span>Мест с оплатой обучения</span>
                         <b>{{ current.paid_places }}</b>
                     </div>
+                    {% else %}
+                    <div class="spec-aside-row is-stacked">
+                        <span>Приём 2026/2027</span>
+                        <b>не объявлен</b>
+                    </div>
+                    {% endif %}
                     <div class="spec-aside-row">
                         <span>Форма обучения</span>
                         <b>{{ current.form }}</b>
@@ -691,7 +723,7 @@
                         <a href="/apply" class="btn-primary">Подать заявку</a>
                         <a href="/admission/documents" class="btn-secondary">Документы</a>
                     </div>
-                    <p class="spec-aside-note">Приёмная комиссия: 8(4752) 53-65-60, Пн–Пт с 8:00 до 16:30.
+                    <p class="spec-aside-note">Приёмная комиссия: 8(4752) 53-65-60, Пн–Сб с 8:00 до 16:30.
                         г. Тамбов, ул. Пролетарская, 252/2.</p>
                 </div>
 

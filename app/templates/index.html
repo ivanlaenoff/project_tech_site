@@ -19,13 +19,13 @@
         <div class="hero">
             <div class="hero-text">
                 <h1>Кооперативный техникум<br><span class="accent">Тамбовского Облпотребсоюза</span></h1>
-                <p>Одно из старейших учебных заведений СПО России. Основан в 1923 году. Готовим специалистов для
+                <p>Одно из старейших учебных заведений СПО региона. Основан в 1958 году. Готовим специалистов для
                     потребительской кооперации, финансовой системы, права и общественного питания.</p>
 
                 <div class="hero-facts">
                     <div class="hero-fact"><strong>8</strong><span>направлений подготовки</span></div>
-                    <div class="hero-fact"><strong>150</strong><span>бюджетных мест</span></div>
-                    <div class="hero-fact"><strong>100+</strong><span>лет истории</span></div>
+                    <div class="hero-fact"><strong>15</strong><span>бюджетных мест в 2026</span></div>
+                    <div class="hero-fact"><strong>21</strong><span>учебный кабинет</span></div>
                 </div>
 
                 <div class="hero-actions">
@@ -40,74 +40,24 @@
 
         <!-- ====== НАПРАВЛЕНИЯ ====== -->
         <div class="directions">
-            <div class="directions-badge">🎓 8 ключевых направлений</div>
+            <div class="directions-badge">🎓 8 направлений подготовки</div>
+            <p class="directions-note">Приём в 2026/2027 учебном году объявлен на 4 специальности: 09.02.11, 38.02.06, 40.02.04 и 43.02.15.</p>
             <div class="section-title" style="margin-top: -4px;">Направления подготовки</div>
             <div class="dir-grid">
-
-                <a href="/specialties?item=bank" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Банковское.png');"></div>
+                {% for s in specialties %}
+                <a href="/specialties?item={{ s.id }}" class="dir-item dir-card-photo">
+                    <div class="dir-photo" style="background-image:url('{{ s.image }}');">
+                        <span class="dir-code-badge">{{ s.code }}</span>
+                        {% if not s.admission_open %}
+                        <span class="dir-closed">Приём 2026 не объявлен</span>
+                        {% endif %}
+                    </div>
                     <div class="dir-info">
-                        <h4>Банковское дело</h4>
+                        <h4>{{ s.title }}</h4>
                         <span class="dir-arrow">Подробнее →</span>
                     </div>
                 </a>
-
-                <a href="/specialties?item=law" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Юриспруденция.png');"></div>
-                    <div class="dir-info">
-                        <h4>Юриспруденция</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=accounting" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/ЭкономикаИБухУчет.png');"></div>
-                    <div class="dir-info">
-                        <h4>Экономика и бухучет</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=cook" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Поварское.png');"></div>
-                    <div class="dir-info">
-                        <h4>Поварское и кондитерское дело</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=info" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/ИнформационныеСистемы.png');"></div>
-                    <div class="dir-info">
-                        <h4>Информационные системы</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=finance" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Финансы.png');"></div>
-                    <div class="dir-info">
-                        <h4>Финансы</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=commerce" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Коммерция.png');"></div>
-                    <div class="dir-info">
-                        <h4>Коммерция</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
-                <a href="/specialties?item=goods" class="dir-item">
-                    <div class="dir-img" style="background-image:url('/src/Товароведение.png');"></div>
-                    <div class="dir-info">
-                        <h4>Товароведение и экспертиза</h4>
-                        <span class="dir-arrow">Подробнее →</span>
-                    </div>
-                </a>
-
+                {% endfor %}
             </div>
         </div>
 
